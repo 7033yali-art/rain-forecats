@@ -1,0 +1,140 @@
+{
+  "name": "Daily Rain Outlook Email",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "5037724d-8e8a-432d-99d6-5fe53323ffbd",
+      "name": "Every Morning at 6am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "5DayForecast",
+        "cityName": "Nairobi,KE"
+      },
+      "id": "fa8da1f1-d1b5-4c89-b018-57b66f8a78f8",
+      "name": "Get 5-Day Rain Forecast in Nairobi, Kenya",
+      "type": "n8n-nodes-base.openWeatherMap",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "credentials": {
+        "openWeatherMapApi": {
+          "id": "Xsqib1lmu3qbokNN",
+          "name": "OpenWeatherMap account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "7033yali@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7a4af9b5-bff1-4145-8739-76748421edce",
+      "name": "Nairobi Rain Outlook",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "webhookId": "b27f0710-04ac-4df8-81c9-0c844de6dcd8",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "BJDg6ZBKpBPHzRhN",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const HEAVY_MM = 20;\nconst first = $input.first().json;\nlet entries = [];\nlet city = first.city || {};\nif (Array.isArray(first.list)) {\n  entries = first.list;\n} else {\n  entries = $input.all().map(i => i.json).filter(e => e && e.dt);\n}\nconst offset = Number(city.timezone || 10800); // seconds from UTC, default East Africa Time\nconst days = {};\nfor (const e of entries) {\n  const local = new Date((Number(e.dt) + offset) * 1000);\n  const key = local.toISOString().slice(0, 10);\n  if (!days[key]) days[key] = { rain: 0, maxTemp: -100, minTemp: 100, descriptions: new Set() };\n  const d = days[key];\n  const rain = e.rain && (e.rain['3h'] || e.rain['1h']) ? Number(e.rain['3h'] || e.rain['1h']) : 0;\n  d.rain += rain;\n  const t = e.main && typeof e.main.temp === 'number' ? e.main.temp : null;\n  if (t !== null) { d.maxTemp = Math.max(d.maxTemp, t); d.minTemp = Math.min(d.minTemp, t); }\n  if (e.weather && e.weather[0] && e.weather[0].description) d.descriptions.add(e.weather[0].description);\n}\nconst keys = Object.keys(days).sort();\nlet heavyCount = 0;\nlet rows = '';\nfor (const k of keys) {\n  const d = days[k];\n  const heavy = d.rain >= HEAVY_MM;\n  if (heavy) heavyCount++;\n  const label = new Date(k + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });\n  const temps = d.maxTemp > -100 ? Math.round(d.minTemp) + '–' + Math.round(d.maxTemp) + '°C' : '-';\n  rows += '<tr style=\"' + (heavy ? 'background:#fde2e2;font-weight:bold;' : '') + '\">'\n    + '<td style=\"padding:6px;border:1px solid #ddd;\">' + label + '</td>'\n    + '<td style=\"padding:6px;border:1px solid #ddd;\">' + d.rain.toFixed(1) + ' mm</td>'\n    + '<td style=\"padding:6px;border:1px solid #ddd;\">' + (heavy ? 'HEAVY RAIN' : (d.rain >= 5 ? 'Rain likely' : 'Mostly dry')) + '</td>'\n    + '<td style=\"padding:6px;border:1px solid #ddd;\">' + temps + '</td>'\n    + '<td style=\"padding:6px;border:1px solid #ddd;\">' + Array.from(d.descriptions).join(', ') + '</td></tr>';\n}\nconst place = (city.name || 'your area') + (city.country ? ', ' + city.country : '');\nconst subject = heavyCount > 0\n  ? 'Heavy rain warning: ' + heavyCount + ' day(s) ahead in ' + place\n  : 'Rain outlook for ' + place + ': no heavy rain expected';\nconst html = '<p>Rain outlook for <b>' + place + '</b> over the next 5 days. Days with ' + HEAVY_MM + ' mm or more are marked as heavy rain.</p>'\n  + '<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px;\">'\n  + '<tr><th style=\"padding:6px;border:1px solid #ddd;\">Day</th><th style=\"padding:6px;border:1px solid #ddd;\">Rain</th><th style=\"padding:6px;border:1px solid #ddd;\">Outlook</th><th style=\"padding:6px;border:1px solid #ddd;\">Temp</th><th style=\"padding:6px;border:1px solid #ddd;\">Conditions</th></tr>'\n  + rows + '</table>'\n  + '<p style=\"color:#666;font-size:12px;\">Forecast from OpenWeatherMap (model data, not official Kenya Met warnings). Check the Kenya Met forecast before you travel.</p>';\nreturn [{ json: { subject, html, heavyCount, dayCount: keys.length } }];"
+      },
+      "id": "53d18db5-7b8a-4c3d-b655-b7ce73ea353a",
+      "name": "Build Nairobi Rain Outlook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every Morning at 6am": {
+      "main": [
+        [
+          {
+            "node": "Get 5-Day Rain Forecast in Nairobi, Kenya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get 5-Day Rain Forecast in Nairobi, Kenya": {
+      "main": [
+        [
+          {
+            "node": "Build Nairobi Rain Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Nairobi Rain Outlook": {
+      "main": [
+        [
+          {
+            "node": "Nairobi Rain Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "dynamic",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedPerExecution": 10,
+    "executionTimeout": 10
+  },
+  "staticData": {
+    "node:Every Morning at 6am": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": {},
+  "triggerCount": 1,
+  "meta": null,
+  "active": true
+}
