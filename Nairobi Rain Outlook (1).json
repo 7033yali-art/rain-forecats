@@ -1,0 +1,156 @@
+{
+  "name": "Nairobi Rain Outlook",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "51ab0f0f-d3bd-477d-aa37-8a45a5669cf3",
+      "name": "Every morning at 6am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "-1.2864"
+            },
+            {
+              "name": "longitude",
+              "value": "36.8172"
+            },
+            {
+              "name": "daily",
+              "value": "precipitation_sum,rain_sum,precipitation_probability_max,precipitation_hours"
+            },
+            {
+              "name": "timezone",
+              "value": "Africa/Nairobi"
+            },
+            {
+              "name": "forecast_days",
+              "value": "5"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c6c24916-1637-4f50-86d1-10e09489bc3b",
+      "name": "Get 5-Day Rain Forecast",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const HEAVY_MM = 20;\nconst data = $input.first().json;\nconst daily = data.daily || {};\nconst dates = Array.isArray(daily.time) ? daily.time : [];\nconst precip = daily.precipitation_sum || [];\nconst prob = daily.precipitation_probability_max || [];\nconst hours = daily.precipitation_hours || [];\nconst cell = 'padding:6px;border:1px solid #ddd;';\nlet heavyCount = 0;\nlet rows = '';\nfor (let i = 0; i < dates.length; i++) {\n  const mm = Number(precip[i] || 0);\n  const chance = prob[i] === null || prob[i] === undefined ? '-' : prob[i] + '%';\n  const hrs = hours[i] === null || hours[i] === undefined ? '-' : hours[i] + ' h';\n  const heavy = mm >= HEAVY_MM;\n  if (heavy) heavyCount++;\n  const outlook = heavy ? 'HEAVY RAIN' : (mm >= 5 ? 'Rain likely' : (mm >= 1 ? 'Light showers' : 'Mostly dry'));\n  const label = new Date(dates[i] + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });\n  rows += '<tr style=\"' + (heavy ? 'background:#fde2e2;font-weight:bold;' : '') + '\">'\n    + '<td style=\"' + cell + '\">' + label + '</td>'\n    + '<td style=\"' + cell + '\">' + mm.toFixed(1) + ' mm</td>'\n    + '<td style=\"' + cell + '\">' + chance + '</td>'\n    + '<td style=\"' + cell + '\">' + hrs + '</td>'\n    + '<td style=\"' + cell + '\">' + outlook + '</td></tr>';\n}\nconst place = 'Nairobi, KE';\nconst subject = heavyCount > 0\n  ? 'Heavy rain warning: ' + heavyCount + ' day(s) ahead in ' + place\n  : 'Rain outlook for ' + place + ': no heavy rain expected';\nconst html = '<p>Rain outlook for <b>' + place + '</b> over the next ' + dates.length + ' days. Days with ' + HEAVY_MM + ' mm or more are marked as heavy rain.</p>'\n  + '<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px;\">'\n  + '<tr><th style=\"' + cell + '\">Day</th><th style=\"' + cell + '\">Rain</th><th style=\"' + cell + '\">Chance</th><th style=\"' + cell + '\">Rain hours</th><th style=\"' + cell + '\">Outlook</th></tr>'\n  + rows + '</table>'\n  + '<p style=\"color:#666;font-size:12px;\">Forecast from Open-Meteo (model data, not official Kenya Met warnings). Check the Kenya Met forecast before you travel.</p>';\nreturn [{ json: { subject, html, heavyCount, dayCount: dates.length } }];"
+      },
+      "id": "df8743a0-25ef-45d8-8782-a95b4ba88419",
+      "name": "Build Nairobi Rain Outlook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "7033yali@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "41253357-02a2-44f3-a1e9-6e57a2d87ada",
+      "name": "Email Nairobi Rain Outlook",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "webhookId": "36b0d13d-b409-4345-8294-cd56f6ccbd84",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "BJDg6ZBKpBPHzRhN",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every morning at 6am": {
+      "main": [
+        [
+          {
+            "node": "Get 5-Day Rain Forecast",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get 5-Day Rain Forecast": {
+      "main": [
+        [
+          {
+            "node": "Build Nairobi Rain Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Nairobi Rain Outlook": {
+      "main": [
+        [
+          {
+            "node": "Email Nairobi Rain Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Africa/Nairobi",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveExecutionProgress": true,
+    "executionTimeout": 5,
+    "timeSavedPerExecution": 10
+  },
+  "versionId": "5f8bdcd1-807e-4cb2-8413-b201b507090e",
+  "meta": {
+    "instanceId": "8309785110dddb9f90e753f0bd49febcae66614dc189bf9a7dafba9b0a83a96a"
+  },
+  "nodeGroups": [],
+  "id": "YHKjorQwfPL4HB2r",
+  "tags": []
+}
